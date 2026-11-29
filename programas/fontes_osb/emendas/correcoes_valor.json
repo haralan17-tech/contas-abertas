@@ -1,0 +1,5 @@
+{
+ "71": {"valor": 21000.00, "motivo": "Valor corrigido pelo OSB: o SAPL traz o PDF da emenda 70 no lugar do texto da 71. O valor de R$ 21.000,00 vem do empenho 16932/2026, que cita a emenda, e fecha a cota igual dos 15 vereadores"},
+ "367": {"valor": 111372.50, "motivo": "Valor corrigido pelo OSB: R$ 111.372,50 é o total da própria emenda (o texto chama a origem do recurso de \"a suplementar\", e o valor tinha sido contado duas vezes)"},
+ "389": {"valor": 40000.00, "motivo": "Valor corrigido pelo OSB: R$ 40.000,00 é o valor remanejado pela emenda (a tabela do texto também traz o valor que já existia na dotação)"}
+}

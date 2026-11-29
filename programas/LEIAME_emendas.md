@@ -51,3 +51,9 @@ O `processar.py` também inclui `painel_emendas.json` no `dados.json` toda vez q
 2. **Mesma dotação e CNPJ do beneficiário** (repasses a entidades), desde que o empenho não cite outra emenda.
 3. Empenho que cita várias emendas é dividido na proporção do valor de cada uma; valores anulados (`vlEstornoEmpenho`) são descontados.
 4. Citação com credor diferente do beneficiário de um repasse fica marcada e fora da soma.
+
+## Valor de cada vereador (emendas coletivas)
+- Pela Lei Orgânica, o total das emendas é dividido **igualmente** entre os 15 vereadores. Em 2026 são R$ 31.931.175,00, ou R$ 2.128.745,00 por vereador, com ao menos R$ 1.064.372,50 na Saúde.
+- Nas emendas coletivas, a parte de cada autor está na "PLANILHA COM DETALHAMENTO DE VALORES DESTINADOS POR VEREADOR", no fim do texto. O `painel` lê essa tabela (`ler_rateio`) e grava `cotas` em cada emenda. Se a tabela não existir ou não fechar, divide igualmente e avisa.
+- Correções manuais de valor, sempre com o motivo, ficam em `fontes_osb/emendas/correcoes_valor.json`.
+- Ao rodar, o `painel` imprime o total por vereador. Se aparecer "DIFERENTES", há emenda com valor lido errado: conferir antes de publicar.
