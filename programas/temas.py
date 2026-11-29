@@ -367,3 +367,48 @@ def ler_foco_na_obra(caminho):
                 "empresa": campos.get("empresa", "").strip(" ,"), "cnpj": campos.get("cnpj", ""), "lat": lat, "lon": lon})
     return {"obras": obras, "formulario": form,
             "descricao": "Mapa Foco na Obra, mantido pelos voluntários do OSB Foz do Iguaçu (exportação KML)."}
+
+
+def ler_oficios(pasta):
+    """Ofícios do OSB: lê oficios.xlsx (planilha 'Controle de Protocolos') ou, se não houver, oficios.csv.
+    Confere as datas e marca o que não fecha (resposta antes do protocolo, ano fora do período)."""
+    import csv, datetime as dt, unicodedata
+    def chave(s):
+        s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
+        return re.sub(r"[^a-z]", "", s)
+    def data(v):
+        if v in (None, ""): return None
+        if isinstance(v, dt.datetime): return v.date()
+        if isinstance(v, dt.date): return v
+        m = re.match(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})", str(v))
+        return dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1))) if m else None
+    px, pc = os.path.join(pasta, "oficios.xlsx"), os.path.join(pasta, "oficios.csv")
+    linhas = []
+    if os.path.exists(px):
+        import openpyxl
+        ws = openpyxl.load_workbook(px, data_only=True).active
+        rows = list(ws.iter_rows(values_only=True))
+        cab = [chave(c) for c in rows[0]]
+        for r in rows[1:]:
+            if not any(r): continue
+            linhas.append({c: v for c, v in zip(cab, r)})
+    elif os.path.exists(pc):
+        with open(pc, encoding="utf-8-sig") as f:
+            linhas = [{chave(k): v for k, v in r.items()} for r in csv.DictReader(f, delimiter=";")]
+    out = []
+    for r in linhas:
+        p, resp = data(r.get("dataprotocolo")), data(r.get("dataresposta"))
+        obs = []
+        for nome, d in (("protocolo", p), ("resposta", resp)):
+            if d and not (2020 <= d.year <= dt.date.today().year): obs.append(f"Ano da data de {nome} ({d.year}) parece errado na planilha: conferir")
+        if p and resp and resp < p: obs.append(f"Na planilha, a resposta ({resp:%d/%m/%Y}) é anterior ao protocolo ({p:%d/%m/%Y}): conferir")
+        ok = not obs
+        for m in re.finditer(r"of[ií]cio\s*n?[ºo°]?\s*\d+\s*/\s*(\d{4})", str(r.get("assunto") or ""), re.I):
+            if int(m.group(1)) > dt.date.today().year: obs.append(f"O assunto cita um ofício de {m.group(1)}, ano que ainda não chegou: conferir")
+        out.append({"numero": str(r.get("numero") or "").strip(), "destinatario": str(r.get("destinatario") or "").strip(),
+                    "assunto": re.sub(r"\s+", " ", str(r.get("assunto") or "")).strip(),
+                    "data_protocolo": p.strftime("%d/%m/%Y") if p else "",
+                    "data_resposta": resp.strftime("%d/%m/%Y") if resp else "",
+                    "datas_ok": ok, "situacao": str(r.get("situacao") or "").strip(), "link": str(r.get("link") or "").strip(),
+                    "obs": obs})
+    return out
