@@ -223,6 +223,8 @@ tr.cred-det td { background: var(--bg); color: var(--ink-2); font-size: .88rem; 
 .tabela-ord th[aria-sort="ascending"] .seta::after { content: "▲"; opacity: 1; color: var(--accent); }
 .tabela-ord th[aria-sort="descending"] .seta::after { content: "▼"; opacity: 1; color: var(--accent); }
 .tabela-ord th.dir button.ord { flex-direction: row-reverse; }
+.em-tab thead th { text-align: center; }
+.em-tab thead th button.ord { justify-content: center; width: 100%; }
 .filtros .btn-limpar { align-self: end; }
 .filtros select { max-width: 320px; }
 .ti-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
@@ -2331,6 +2333,10 @@ td a { font-size: .82rem; font-weight: 700; }
     const PARTIDOS = [...new Set(Object.values(PART))].sort((a, b) => a.localeCompare(b, "pt"));
     const F = { sit: "", ver: "", par: "", area: "", q: "" };
     let lim = 25;
+    const ORD = { col: "n", desc: false };
+    const chaveOrd = { n: (x) => x.n, objeto: (x) => semAcento(x.objeto), valor: (x) => x.valor || 0, empenhado: (x) => x.empenhado || 0, pago: (x) => x.pago || 0, situacao: (x) => E.situacoes.indexOf(x.situacao) };
+    const ordena = (a) => { const f = chaveOrd[ORD.col], s = ORD.desc ? -1 : 1;
+      return [...a].sort((p, q) => { const u = f(p), v = f(q); return (u < v ? -1 : u > v ? 1 : 0) * s || p.n - q.n; }); };
 
     el.innerHTML += `
       <div class="em-filtros card" id="em-filtros">
@@ -2364,7 +2370,7 @@ td a { font-size: .82rem; font-weight: 700; }
           <h3 style="margin-top:22px">Quem mais recebeu</h3><p class="intro" style="font-size:.85rem;margin-top:-6px">Empenhos ligados às emendas do filtro atual.</p><div class="barras" id="em-cred"></div></div></div>
       <div class="card"><h3>Pontos a conferir</h3><p class="intro" style="font-size:.9rem">Situações encontradas no cruzamento que merecem pergunta à Prefeitura ou à Câmara.</p><ul class="lista-alertas" id="em-alertas"></ul></div>
       <div class="card" id="em-tabela"><h3 id="em-tab-titulo">Todas as emendas</h3>
-        <div class="tabela-box"><table class="tabela-esp"><thead><tr><th>Emenda</th><th>Objeto</th><th class="dir">Valor aprovado</th><th class="dir">Empenhado</th><th class="dir">Pago</th><th>Situação</th></tr></thead><tbody id="em-corpo"></tbody></table></div>
+        <div class="tabela-box"><table class="tabela-esp tabela-ord em-tab"><thead><tr>${[["n", "Emenda"], ["objeto", "Objeto"], ["valor", "Valor aprovado"], ["empenhado", "Empenhado"], ["pago", "Pago"], ["situacao", "Situação"]].map(([k, r]) => `<th aria-sort="none"><button type="button" class="ord" data-k="${k}" title="Clique para ordenar">${r}<span class="seta" aria-hidden="true"></span></button></th>`).join("")}</tr></thead><tbody id="em-corpo"></tbody></table></div>
         <p class="intro" id="em-resumo" style="font-size:.88rem"></p><button type="button" class="btn" id="em-mais">Mostrar mais</button>
         <p class="fonte">Fontes: emendas e textos aprovados, SAPL da Câmara Municipal de Foz do Iguaçu (orçamento de ${E.ano_orcamento}); empenhos e pagamentos, TCE-PR, SIM-AM (dados até ${esc(remessa(E.remessa_tce))}). Um empenho é ligado à emenda quando o histórico dele cita o número da emenda, ou quando foi feito na ação do orçamento indicada pela emenda e para o beneficiário indicado nela (CNPJ). Empenhos que atendem várias emendas foram divididos na proporção do valor de cada uma. Valores anulados foram descontados. ${E.nao_impositivas ? E.nao_impositivas + " emendas que não são impositivas (do Executivo ou modificativas) ficaram de fora." : ""}</p></div>`;
 
@@ -2467,7 +2473,8 @@ td a { font-size: .82rem; font-weight: 700; }
       $("#em-alertas").innerHTML = itensAl.join("") || "<li>Nenhum ponto a conferir neste filtro.</li>";
       // tabela
       $("#em-tab-titulo").textContent = F.ver ? `Emendas de ${rot(F.ver)}` : F.par ? `Emendas com autores do ${F.par}` : (F.sit || F.area || F.q ? "Emendas no filtro" : "Todas as emendas");
-      const vis = F.ver || F.par ? lista : lista.slice(0, lim);
+      const ordL = ordena(lista), vis = F.ver || F.par ? ordL : ordL.slice(0, lim);
+      document.querySelectorAll(".em-tab th[aria-sort]").forEach((th) => { const k = th.querySelector(".ord").dataset.k; th.setAttribute("aria-sort", ORD.col === k ? (ORD.desc ? "descending" : "ascending") : "none"); });
       $("#em-corpo").innerHTML = vis.map(linha).join("") || `<tr><td colspan="6">Nenhuma emenda encontrada com esses filtros.</td></tr>`;
       $("#em-corpo").querySelectorAll(".em-autor").forEach((b) => b.addEventListener("click", () => muda("ver", b.dataset.v, false)));
       const quem = F.ver || (F.par ? `vereadores do ${F.par}` : ""), coletivas = quem ? lista.filter((x) => x.autores.length > 1).length : 0;
@@ -2485,6 +2492,8 @@ td a { font-size: .82rem; font-weight: 700; }
     };
 
     $("#em-busca").addEventListener("input", () => { F.q = semAcento($("#em-busca").value.trim()); lim = 25; tudo(); });
+    document.querySelectorAll(".em-tab .ord").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.k; if (ORD.col === k) ORD.desc = !ORD.desc; else { ORD.col = k; ORD.desc = ["valor", "empenhado", "pago"].includes(k); } tudo(); }));
     $("#em-vereador").addEventListener("change", (e) => { F.ver = e.target.value; lim = 25; tudo(); });
     if ($("#em-partido")) $("#em-partido").addEventListener("change", (e) => { F.par = e.target.value; lim = 25; tudo(); });
     $("#em-sitf").addEventListener("change", (e) => { F.sit = e.target.value; lim = 25; tudo(); });
