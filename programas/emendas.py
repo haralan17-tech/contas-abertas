@@ -413,17 +413,55 @@ SITUACAO = {  # status interno -> (rótulo no site, ordem)
 }
 
 
+def _tokens(s):
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower().replace(".", " ")
+    return set(re.sub(r"[^a-z ]", " ", s).split()) - {"dr", "professora", "soldado", "cabo", "vereador", "vereadora"}
+
+
+def ler_rateio(txt, autores):
+    """Emenda coletiva: a 'planilha com detalhamento de valores destinados por vereador' diz quanto cada autor pôs.
+    Devolve {autor: valor} ou None se a tabela não existir ou não fechar com os autores."""
+    i = txt.find("DETALHAMENTO DE VALORES")
+    if i < 0: return None
+    seg = txt[i:]; j = seg.find("TOTAL")
+    cotas = {}
+    for ln in (seg[:j] if j > 0 else seg[:3000]).splitlines():
+        m = re.match(r"\s*(.+?)\s{2,}(\d{1,3}(?:\.\d{3})*,\d{2})\s*$", ln)
+        if not m: continue
+        t = _tokens(m.group(1))
+        sc = sorted(((len(t & _tokens(a)), a) for a in autores), reverse=True)
+        if not sc or sc[0][0] == 0 or (len(sc) > 1 and sc[0][0] == sc[1][0]): return None
+        cotas[sc[0][1]] = round(cotas.get(sc[0][1], 0) + brl(m.group(2)), 2)
+    return cotas if set(cotas) == set(autores) else None
+
+
 def painel(a):
     """Resumo enxuto para o site (dados.json -> chave "emendas")."""
     out = Path(a.saida)
     r = json.loads((out / "emendas.json").read_text())
     extra = json.loads((out / "emendas_extraidas.json").read_text())
     nao_imp = sum(1 for e in extra if not e.get("impositiva", True))
+    # valores corrigidos à mão, com o motivo (PDF errado no SAPL, leitura errada da tabela etc.)
+    pc = out / "correcoes_valor.json"
+    correcoes = {int(k): v for k, v in json.loads(pc.read_text()).items()} if pc.exists() else {}
     orfas = json.loads((out / "empenhos_emendas_fora_da_lista.json").read_text()) if (out / "empenhos_emendas_fora_da_lista.json").exists() else {}
     lista = []
     for e in r:
         valor = e["valor"] or 0
         autores = [re.sub(r"\s*\(Vereador[a]?\)", "", x).strip() for x in e["autores"].split(";") if x.strip()]
+        n_em = int(so_digitos(e["numero"]) or 0)
+        status = e["status"]
+        if n_em in correcoes:
+            valor = correcoes[n_em]["valor"]
+            if valor and status in ("paga", "empenhada", "parcial"):
+                status = "paga" if e["pago_vinculado"] >= 0.95 * valor else ("empenhada" if e["empenhado_vinculado"] >= 0.95 * valor else "parcial")
+        cotas = {autores[0]: round(valor, 2)} if len(autores) == 1 else None
+        if len(autores) > 1:
+            ptxt = out / "txt" / f"{n_em:03d}_{e['ano']}.txt"
+            cotas = ler_rateio(ptxt.read_text(errors="ignore"), autores) if ptxt.exists() else None
+            if cotas and abs(sum(cotas.values()) - valor) > 0.01: cotas = None
+            if not cotas:  # sem a tabela: divide igualmente e avisa
+                cotas = {x: round(valor / len(autores), 2) for x in autores}
         ementa = re.sub(r"\s+", " ", e["ementa"])
         sem_ac = unicodedata.normalize("NFKD", ementa[:90]).encode("ascii", "ignore").decode().upper()
         area = "Saúde" if re.search(r"AREA\s+S?AU?DE|SAUDE|SAUDE", sem_ac) else ("Geral" if "GERAL" in sem_ac else "Não informada")
@@ -441,12 +479,18 @@ def painel(a):
         alertas = [re.sub(r"^destino .* ≠ origem .*$", "Valor de destino diferente do valor de origem", x) for x in alertas]
         if "Texto da emenda não pôde ser lido" in alertas:  # os outros dois são consequência deste
             alertas = [x for x in alertas if x not in ("Sem dotação de destino", "Sem valor")]
+        if n_em in correcoes:
+            alertas = [x for x in alertas if not x.startswith("Valor de destino")]
+            alertas.append(correcoes[n_em]["motivo"])
+        if len(autores) > 1 and not any(abs(cotas[x] - valor / len(autores)) > 0.01 for x in autores) and \
+                not (out / "txt" / f"{n_em:03d}_{e['ano']}.txt").exists():
+            alertas.append("Emenda coletiva sem a tabela de valores por vereador: valor dividido igualmente")
         alertas = list(dict.fromkeys(alertas))
         emp = sorted(e["empenhos_vinculados"], key=lambda i: -i["empenhado"])
         lista.append({
-            "n": int(so_digitos(e["numero"]) or 0), "autores": autores, "area": area, "objeto": objeto[:400],
+            "n": n_em, "autores": autores, "cotas": cotas, "area": area, "objeto": objeto[:400],
             "valor": round(valor, 2), "empenhado": e["empenhado_vinculado"], "pago": e["pago_vinculado"],
-            "situacao": SITUACAO.get(e["status"], (e["status"], 9))[0], "url": e["url"],
+            "situacao": SITUACAO.get(status, (status, 9))[0], "url": e["url"],
             "alertas": alertas,
             "empenhos": [{"nr": i["empenho"], "data": i["data"][:10], "credor": i["credor"].strip()[:80],
                           "empenhado": round(i["empenhado"] * i.get("fator", 1), 2), "pago": round(i["pago"] * i.get("fator", 1), 2),
@@ -464,6 +508,11 @@ def painel(a):
         d = json.loads(Path(a.dados).read_text(encoding="utf-8")); d["emendas"] = res
         Path(a.dados).write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"painel: {len(lista)} emendas, R$ {sum(x['valor'] for x in lista):,.2f}")
+    por_ver = Counter()
+    for x in lista:
+        for k, v in x["cotas"].items(): por_ver[k] += v
+    vals = sorted({round(v, 2) for v in por_ver.values()})
+    print("por vereador:", "todos iguais" if len(vals) == 1 else "DIFERENTES", {k: round(v, 2) for k, v in por_ver.most_common()})
 
 
 if __name__ == "__main__":
