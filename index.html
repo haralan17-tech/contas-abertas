@@ -2348,7 +2348,7 @@ td a { font-size: .82rem; font-weight: 700; }
       <div class="grid-2"><div class="card"><h3>Por vereador</h3>
           <div class="em-leg-mini"><span><i class="marca" style="background:var(--em-aprov)"></i>Valor aprovado</span><span><i class="marca" style="background:var(--series-2)"></i>Já pago</span></div>
           <div class="em-barras" id="em-ver"></div>
-          <p class="intro" style="font-size:.85rem">Clique no nome para ver todas as emendas do vereador na tabela. Nas emendas assinadas por mais de um vereador, cada um aparece com a parte que destinou, conforme a tabela "valores destinados por vereador" do próprio texto da emenda. Pela Lei Orgânica, o valor total é dividido igualmente: em ${E.ano_orcamento}, cada vereador tem ${brl2.format(soma(L, "valor") / (VER.length || 15))}.</p></div>
+          <p class="intro" style="font-size:.85rem">Em ordem do valor já pago, do maior para o menor. Clique no nome para ver todas as emendas do vereador na tabela. Nas emendas assinadas por mais de um vereador, cada um aparece com a parte que destinou, conforme a tabela "valores destinados por vereador" do próprio texto da emenda. Pela Lei Orgânica, o valor total é dividido igualmente: em ${E.ano_orcamento}, cada vereador tem ${brl2.format(soma(L, "valor") / (VER.length || 15))}.</p></div>
         <div class="card"><h3>Por área</h3>
           <div class="em-leg-mini"><span><i class="marca" style="background:var(--em-aprov)"></i>Valor aprovado</span><span><i class="marca" style="background:var(--series-2)"></i>Já pago</span></div>
           <div class="em-barras" id="em-area"></div>
@@ -2402,7 +2402,7 @@ td a { font-size: .82rem; font-weight: 700; }
       alvo.innerHTML = itens.map((i) => `<div class="em-barra${ativo && ativo !== i.nome ? " apagada" : ""}">
           <button type="button" class="em-nome" data-v="${esc(i.nome)}" aria-pressed="${ativo === i.nome}">${esc(i.nome)}</button>
           <span class="em-trilho" style="--w:${(i.valor / max * 100).toFixed(2)}%"><span class="em-aprov"></span><span class="em-pago" style="width:${(Math.min(i.pago, i.valor) / max * 100).toFixed(2)}%"></span></span>
-          <span class="valor num">${reais(i.valor)}<small>${pct(pctN(i.pago, i.valor))} pago</small></span></div>`).join("") || `<p class="intro">Nada neste filtro.</p>`;
+          <span class="valor num">${reais(i.valor)}<small>${reais(i.pago)} pagos (${pct(pctN(i.pago, i.valor))})</small></span></div>`).join("") || `<p class="intro">Nada neste filtro.</p>`;
       alvo.querySelectorAll(".em-barra").forEach((row, k) => { const i = itens[k]; ligaTip(row.querySelector(".em-trilho"), `<strong>${esc(i.nome)}</strong><br>${i.qtd} emendas<br>Aprovado: ${brl.format(i.valor)}<br>Já pago: ${brl.format(i.pago)} (${pct(pctN(i.pago, i.valor))})`); });
       alvo.querySelectorAll(".em-nome").forEach((b) => b.addEventListener("click", () => muda(chave, b.dataset.v, rolar && F[chave] !== b.dataset.v)));
     }
@@ -2433,7 +2433,7 @@ td a { font-size: .82rem; font-weight: 700; }
       // por vereador
       const mv = new Map();
       filtra("ver").forEach((x) => { const n = x.autores.length || 1; (x.autores.length ? x.autores : ["Sem autor"]).forEach((a) => { const o = mv.get(a) || { nome: a, valor: 0, pago: 0, qtd: 0 }; const c = cotaDe(x, a); o.valor += c; o.pago += x.valor ? pagoBruto(x) * c / x.valor : pagoBruto(x) / n; o.qtd++; mv.set(a, o); }); });
-      barrasDuplas($("#em-ver"), [...mv.values()].sort((a, b) => (Math.round(b.valor) - Math.round(a.valor)) || a.nome.localeCompare(b.nome, "pt")), "ver", F.ver, true);
+      barrasDuplas($("#em-ver"), [...mv.values()].sort((a, b) => (b.pago - a.pago) || a.nome.localeCompare(b.nome, "pt")), "ver", F.ver, true);
       const la = filtra("area");
       barrasDuplas($("#em-area"), AREAS.map((a) => { const g = la.filter((x) => x.area === a); return { nome: a, valor: soma(g, "valor"), pago: somaPago(g), qtd: g.length }; }).filter((x) => x.qtd), "area", F.area, false);
       const cred = new Map(); lista.forEach((x) => x.empenhos.filter((i) => !i.divergente).forEach((i) => cred.set(i.credor, (cred.get(i.credor) || 0) + i.empenhado)));
