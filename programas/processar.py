@@ -572,7 +572,7 @@ def main():
         if os.path.exists(c):
             with open(c, encoding="utf-8") as f:
                 saida[nome] = json.load(f)
-    from temas import ler_foco_na_obra, ler_licitacoes
+    from temas import ler_foco_na_obra, ler_licitacoes, ler_oficios
     inv = os.path.join(fo, "investimentos", "investimentos.json")  # gerado por programas/investimentos.py
     if os.path.exists(inv):
         with open(inv, encoding="utf-8") as fh:
@@ -588,7 +588,7 @@ def main():
     if os.path.exists(pe):
         with open(pe, encoding="utf-8") as f:
             saida["emendas"] = json.load(f)
-    saida["osb"] = {"oficios": ler_csv(os.path.join(fo, "oficios.csv")),
+    saida["osb"] = {"oficios": ler_oficios(fo),
                     "licitacoes": ler_licitacoes(fo)}
     with open(args.saida, "w", encoding="utf-8") as f:
         json.dump(saida, f, ensure_ascii=False, separators=(",", ":"))

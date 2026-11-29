@@ -1350,81 +1350,42 @@
 
   function paginaOficios(el) {
     const O = (DADOS.osb && DADOS.osb.oficios) || [];
-    el.innerHTML = topoEsp("Ofícios enviados pelo OSB", "O Observatório envia ofícios à Prefeitura e à Câmara pedindo informações e documentos. Este painel mostra cada pedido, quando foi protocolado e há quanto tempo espera resposta.", "lupa-anotando");
+    el.innerHTML = topoEsp("Ofícios enviados pelo OSB", "O Observatório envia ofícios à Prefeitura, às secretarias, à Câmara e a outros órgãos pedindo informações e documentos. Este painel mostra cada pedido, quando foi protocolado e há quanto tempo espera resposta.", "lupa-anotando");
     const hoje = new Date();
-    const of = O.map((o) => { const p = dataBR(o.data_protocolo), r = dataBR(o.data_resposta); return { ...o, p, r, dias: p ? Math.round(((r || hoje) - p) / 864e5) : null, respondido: !!r }; });
-    const resp = of.filter((o) => o.respondido && o.dias != null), pend = of.filter((o) => !o.respondido);
+    const NOMES = { PMFI: "Prefeitura (PMFI)", CMFI: "Câmara (CMFI)", FOZTRANS: "Foztrans", SMSA: "Secretaria de Saúde (SMSA)", OUVIDORIA: "Ouvidoria da Prefeitura" };
+    const nomeDest = (d) => NOMES[String(d || "").toUpperCase()] || d || "–";
+    const cat = (s) => (/parcial/i.test(s || "") ? "parcial" : /respondid/i.test(s || "") ? "resp" : "aguard");
+    const of = O.map((o) => {
+      const p = dataBR(o.data_protocolo), r = dataBR(o.data_resposta), c = o.situacao ? cat(o.situacao) : (r ? "resp" : "aguard");
+      const ok = o.datas_ok !== false, respondido = c !== "aguard";
+      const dias = !p ? null : respondido ? (r && ok ? Math.round((r - p) / 864e5) : null) : Math.round((hoje - p) / 864e5);
+      return { ...o, p, r, c, dias, respondido, obs: o.obs || [] };
+    });
+    const resp = of.filter((o) => o.respondido), comDias = resp.filter((o) => o.dias != null), pend = of.filter((o) => !o.respondido);
+    const parc = resp.filter((o) => o.c === "parcial").length, lai = pend.filter((o) => o.dias > 30).length;
     const media = (l) => (l.length ? l.reduce((s, o) => s + o.dias, 0) / l.length : null);
+    const nDest = new Set(of.map((o) => nomeDest(o.destinatario))).size;
     el.innerHTML += tilesHtml([
-      ["Ofícios enviados", nf0.format(of.length), "Prefeitura e Câmara de Vereadores."],
-      ["Respondidos", nf0.format(resp.length), of.length ? `${pct(pctN(resp.length, of.length))} do total.` : "–"],
-      ["Aguardando resposta", nf0.format(pend.length), pend.length ? `O mais antigo espera há ${nf0.format(Math.max(...pend.map((o) => o.dias || 0)))} dias.` : "–"],
-      ["Tempo médio de resposta", media(resp) != null ? nf0.format(media(resp)) + " dias" : "–", "Entre o protocolo e a resposta. A Lei de Acesso à Informação prevê até 20 dias, prorrogáveis por mais 10."],
+      ["Ofícios enviados", nf0.format(of.length), `Para ${nf0.format(nDest)} destinatários diferentes.`],
+      ["Respondidos", nf0.format(resp.length), of.length ? `${pct(pctN(resp.length, of.length))} do total${parc ? `, sendo ${nf0.format(parc)} com resposta só parcial` : ""}.` : "–"],
+      ["Aguardando resposta", nf0.format(pend.length), pend.length ? `${nf0.format(lai)} já passaram dos 30 dias da Lei de Acesso à Informação. O mais antigo espera há ${nf0.format(Math.max(...pend.map((o) => o.dias || 0)))} dias.` : "–"],
+      ["Tempo médio de resposta", media(comDias) != null ? nf0.format(media(comDias)) + " dias" : "–", "Entre o protocolo e a resposta. A Lei de Acesso à Informação prevê até 20 dias, prorrogáveis por mais 10."],
     ]);
-    if (!of.length) { el.innerHTML += aguardando(["numero", "destinatario", "assunto", "data_protocolo", "data_resposta", "situacao", "link"]); return; }
-    el.innerHTML += `<div class="grid-2"><div class="card"><h3>Tempo médio de resposta por destinatário</h3><div class="barras" id="of-dest"></div></div><div class="card"><h3>Aguardando resposta há…</h3><div class="barras" id="of-faixa"></div></div></div>
+    if (!of.length) { el.innerHTML += aguardando(["Número", "Destinatario", "Assunto", "data protocolo", "Data_resposta", "situação"]); return; }
+    const PILL = { resp: ["ok", "Respondido"], parcial: ["alerta", "Resposta parcial"] };
+    el.innerHTML += `<div class="grid-2"><div class="card"><h3>Tempo médio de resposta por destinatário</h3><div class="barras" id="of-dest"></div><p class="intro" style="font-size:.85rem">Só ofícios respondidos, com data de resposta válida.</p></div><div class="card"><h3>Aguardando resposta há…</h3><div class="barras" id="of-faixa"></div></div></div>
       <div class="card"><h3>Todos os ofícios</h3><div class="tabela-box"><table class="tabela-esp"><thead><tr><th>Ofício</th><th>Assunto</th><th>Protocolo</th><th>Situação</th><th class="dir">Dias</th></tr></thead><tbody>${of.sort((a, b) => (a.respondido - b.respondido) || (b.dias || 0) - (a.dias || 0)).map((o) => {
-        const cls = o.respondido ? (o.dias > 30 ? "alerta" : "ok") : o.dias > 30 ? "ruim" : o.dias > 20 ? "alerta" : "ok";
-        return `<tr><td><strong>${o.link ? `<a href="${esc(o.link)}">${esc(o.numero)}</a>` : esc(o.numero)}</strong><span class="doc">${esc(o.destinatario)}</span></td><td>${esc(o.assunto)}</td><td class="num">${o.p ? o.p.toLocaleDateString("pt-BR") : "–"}${o.r ? `<span class="doc">Resposta: ${o.r.toLocaleDateString("pt-BR")}</span>` : ""}</td><td><span class="pill ${cls}">${o.respondido ? "Respondido" : "Aguardando"}</span>${o.situacao ? `<span class="doc">${esc(o.situacao)}</span>` : ""}</td><td class="dir num"><strong>${o.dias != null ? nf0.format(o.dias) : "–"}</strong></td></tr>`;
-      }).join("")}</tbody></table></div><p class="fonte">Fonte: controle de ofícios do OSB Foz do Iguaçu. Para ofícios sem resposta, os dias são contados até hoje.</p></div>`;
-    const dest = new Map(); resp.forEach((o) => { const a = dest.get(o.destinatario) || []; a.push(o.dias); dest.set(o.destinatario, a); });
-    barras($("#of-dest"), [...dest.entries()].map(([nome, a]) => ({ nome, valor: a.reduce((s, x) => s + x, 0) / a.length })), "var(--series-1)", null, { porHab: false });
-    $("#of-dest").querySelectorAll(".valor").forEach((v, i) => { const a = [...dest.values()][i]; v.innerHTML = `${nf0.format(a.reduce((s, x) => s + x, 0) / a.length)} dias<small>${a.length} ofícios</small>`; });
+        const [cls, rot] = PILL[o.c] || [o.dias > 30 ? "ruim" : o.dias > 20 ? "alerta" : "ok", "Aguardando"];
+        const det = o.situacao && !/^respondida$/i.test(o.situacao) && !/parcial/i.test(o.situacao) ? o.situacao : "";
+        return `<tr><td><strong>${o.link ? `<a href="${esc(o.link)}">${esc(o.numero)}</a>` : esc(o.numero)}</strong><span class="doc">${esc(nomeDest(o.destinatario))}</span></td><td>${esc(o.assunto)}${o.obs.length ? `<span class="doc em-alerta">⚠ ${o.obs.map(esc).join(" · ")}</span>` : ""}</td><td class="num">${o.p ? o.p.toLocaleDateString("pt-BR") : "–"}${o.r ? `<span class="doc">Resposta: ${o.r.toLocaleDateString("pt-BR")}</span>` : ""}</td><td><span class="pill ${cls}">${rot}</span>${det ? `<span class="doc">${esc(det)}</span>` : ""}</td><td class="dir num"><strong>${o.dias != null ? nf0.format(o.dias) : "–"}</strong></td></tr>`;
+      }).join("")}</tbody></table></div><p class="fonte">Fonte: controle de protocolos do OSB Foz do Iguaçu. Para ofícios sem resposta, os dias são contados até hoje. Ofícios com datas que não fecham na planilha aparecem com ⚠ e ficam fora do tempo médio.</p></div>`;
+    const dest = new Map(); comDias.forEach((o) => { const k = nomeDest(o.destinatario), a = dest.get(k) || []; a.push(o.dias); dest.set(k, a); });
+    const itD = [...dest.entries()].map(([nome, a]) => ({ nome, valor: a.reduce((s, x) => s + x, 0) / a.length, n: a.length })).sort((a, b) => b.valor - a.valor);
+    barras($("#of-dest"), itD, "var(--series-1)", null, { porHab: false });
+    $("#of-dest").querySelectorAll(".valor").forEach((v, i) => { v.innerHTML = `${nf0.format(itD[i].valor)} dias<small>${itD[i].n} ${itD[i].n === 1 ? "ofício" : "ofícios"}</small>`; });
     const fx = [["até 20 dias", 0, 20], ["21 a 30 dias", 21, 30], ["31 a 60 dias", 31, 60], ["mais de 60 dias", 61, 1e9]].map(([n, a, b]) => ({ nome: n, valor: pend.filter((o) => o.dias >= a && o.dias <= b).length }));
     barras($("#of-faixa"), fx.map((x, i) => ({ ...x, cor: ["var(--good)", "var(--warning)", "var(--series-2)", "var(--critical)"][i] })), "", null, { porHab: false });
     $("#of-faixa").querySelectorAll(".valor").forEach((v, i) => { v.textContent = fx[i].valor; });
-  }
-
-  // ============================================================ dispersão genérica
-  // pontos: [{x, y, r (opcional, valor para a área), rotulo, destaque, tip}]
-  function dispersao(alvo, pontos, opts) {
-    opts = opts || {};
-    const W = Math.max(320, Math.round(alvo.clientWidth) || 900), H = W < 500 ? Math.round((opts.altura || 460) * 0.85) : (opts.altura || 460);
-    const m = { t: 20, r: 30, b: 52, l: 64 };
-    const iw = W - m.l - m.r, ih = H - m.t - m.b;
-    const xs = pontos.map((p) => p.x), ys = pontos.map((p) => p.y);
-    const eixo = (min, max, zero) => {
-      if (zero) min = 0;
-      const span = (max - min) || 1, b = Math.pow(10, Math.floor(Math.log10(span / 5)));
-      const passo = [1, 2, 2.5, 5, 10].map((k) => k * b).find((p) => span / p <= 6) || b * 10;
-      return { min: Math.floor(min / passo) * passo, max: Math.ceil(max / passo) * passo, passo };
-    };
-    const ex = eixo(opts.xMin != null ? opts.xMin : Math.min(...xs), opts.xMax != null ? opts.xMax : Math.max(...xs) * 1.04, opts.xZero);
-    const ey = eixo(opts.yMin != null ? opts.yMin : Math.min(...ys), opts.yMax != null ? opts.yMax : Math.max(...ys) * 1.04, opts.yZero);
-    const X = (v) => m.l + ((v - ex.min) / (ex.max - ex.min)) * iw;
-    const Y = (v) => m.t + ih - ((v - ey.min) / (ey.max - ey.min)) * ih;
-    const rMax = opts.rMax || 22, vMax = Math.max(...pontos.map((p) => p.r || 0), 1);
-    const raio = (p) => (p.r ? Math.max(4, Math.sqrt(p.r / vMax) * rMax) : 7);
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.rotulo || "Gráfico de dispersão")}">`;
-    for (let v = ex.min; v <= ex.max + ex.passo / 1e3; v += ex.passo) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--line)"/><text x="${X(v)}" y="${m.t + ih + 18}" text-anchor="middle">${(opts.fmtX || String)(v)}</text>`;
-    for (let v = ey.min; v <= ey.max + ey.passo / 1e3; v += ey.passo) s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${(opts.fmtY || String)(v)}</text>`;
-    s += `<text x="${m.l + iw / 2}" y="${H - 8}" text-anchor="middle" style="font-weight:700;fill:var(--ink-2)">${esc(opts.tituloX || "")}</text>`;
-    s += `<text transform="translate(16 ${m.t + ih / 2}) rotate(-90)" text-anchor="middle" style="font-weight:700;fill:var(--ink-2)">${esc(opts.tituloY || "")}</text>`;
-    (opts.linhas || []).forEach((l) => {
-      if (l.x != null) s += `<line x1="${X(l.x)}" x2="${X(l.x)}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--s3)" stroke-width="2" stroke-dasharray="6 5"/><text x="${X(l.x) + 6}" y="${m.t + 14}" style="fill:var(--s3);font-weight:700">${esc(l.rotulo)}</text>`;
-      if (l.diag) { const a = Math.max(ex.min, ey.min), b = Math.min(ex.max, ey.max); s += `<line x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray="4 5"/><text x="${X(b) - 6}" y="${Y(b) - 8}" text-anchor="end" style="fill:var(--ink-3)">${esc(l.rotulo)}</text>`; }
-    });
-    const ord = pontos.map((p, i) => ({ ...p, i })).sort((a, b) => (raio(b) - raio(a)));
-    ord.forEach((p) => {
-      const cor = p.destaque ? "var(--series-2)" : "var(--series-1)";
-      s += `<circle class="pt" data-i="${p.i}" cx="${X(p.x)}" cy="${Y(p.y)}" r="${raio(p)}" fill="${cor}" fill-opacity="${p.destaque ? .85 : .35}" stroke="${cor}" stroke-width="2"/>`;
-    });
-    // rótulos sem sobreposição: Foz primeiro, depois os maiores
-    const caixas = pontos.map((p) => { const rr = raio(p), cx = X(p.x), cy = Y(p.y); return { x0: cx - rr, x1: cx + rr, y0: cy - rr, y1: cy + rr }; }), cw = 6.6;
-    const livre = (b) => b.x0 >= 0 && b.x1 <= W && b.y0 >= 0 && b.y1 <= H - 30 && !caixas.some((c) => !(b.x1 < c.x0 || b.x0 > c.x1 || b.y1 < c.y0 || b.y0 > c.y1));
-    const prio = pontos.map((p, i) => ({ ...p, i })).sort((a, b) => (b.destaque ? 1 : 0) - (a.destaque ? 1 : 0) || raio(b) - raio(a));
-    prio.forEach((p) => {
-      const cx = X(p.x), cy = Y(p.y), rr = raio(p), w = p.rotulo.length * cw * (p.destaque ? 1.12 : 1), h = 14;
-      const tent = [[cx + rr + 4, cy + 4, "start"], [cx - rr - 4, cy + 4, "end"], [cx, cy - rr - 5, "middle"], [cx, cy + rr + 14, "middle"]];
-      for (const [tx, ty, an] of tent) {
-        const x0 = an === "start" ? tx : an === "end" ? tx - w : tx - w / 2;
-        const b = { x0, x1: x0 + w, y0: ty - 11, y1: ty - 11 + h };
-        if (livre(b)) { caixas.push(b); s += `<text x="${tx}" y="${ty}" text-anchor="${an}" style="${p.destaque ? "font-weight:800;fill:var(--series-2);font-size:13.5px" : "fill:var(--ink-2)"}">${esc(p.rotulo)}</text>`; break; }
-      }
-    });
-    s += `</svg>`;
-    alvo.innerHTML = s;
-    alvo.querySelectorAll("circle.pt").forEach((c) => { const p = pontos[Number(c.dataset.i)]; ligaTip(c, p.tip || `<strong>${esc(p.rotulo)}</strong>`); });
   }
 
   // ============================================================ mapa esquemático das obras
