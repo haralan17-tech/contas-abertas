@@ -1489,22 +1489,26 @@
     // parte de um vereador numa emenda (coletivas: tabela "valores destinados por vereador" do próprio texto)
     const cotaDe = (x, a) => (x.cotas && x.cotas[a] != null ? x.cotas[a] : (x.valor || 0) / (x.autores.length || 1));
     const pagoBruto = (x) => Math.min(x.pago, x.valor || x.pago);
-    // com o filtro de vereador ligado, os totais contam só a parte dele
-    const fator = (x) => (F.ver && x.valor ? cotaDe(x, F.ver) / x.valor : 1);
+    const PART = E.partidos || {}, rot = (a) => (PART[a] ? `${a} (${PART[a]})` : a);
+    const cotaPartido = (x, p) => x.autores.filter((a) => PART[a] === p).reduce((s, a) => s + cotaDe(x, a), 0);
+    // com o filtro de vereador (ou de partido) ligado, os totais contam só a parte dele
+    const fator = (x) => (!x.valor ? 1 : F.ver ? cotaDe(x, F.ver) / x.valor : F.par ? cotaPartido(x, F.par) / x.valor : 1);
     const soma = (a, k) => a.reduce((s, x) => s + (x[k] || 0) * (k === "valor" ? fator(x) : 1), 0);
     const pagoDe = (x) => pagoBruto(x) * fator(x), somaPago = (a) => a.reduce((s, x) => s + pagoDe(x), 0);
     const SITS = E.situacoes.filter((s) => L.some((x) => x.situacao === s));
     const COR = Object.fromEntries(SITS.map((s) => [s, `var(--em${E.situacoes.indexOf(s) + 1})`]));
     const VER = [...new Set(L.flatMap((x) => x.autores))].sort((a, b) => a.localeCompare(b, "pt"));
     const AREAS = ["Saúde", "Geral", "Não informada"].filter((a) => L.some((x) => x.area === a));
-    const F = { sit: "", ver: "", area: "", q: "" };
+    const PARTIDOS = [...new Set(Object.values(PART))].sort((a, b) => a.localeCompare(b, "pt"));
+    const F = { sit: "", ver: "", par: "", area: "", q: "" };
     let lim = 25;
 
     el.innerHTML += `
       <div class="em-filtros card" id="em-filtros">
         <div class="filtros">
           <label for="em-busca">Buscar por objeto, entidade ou número<input id="em-busca" type="search" placeholder="Ex.: APAE, UBS, ambulância, 120"></label>
-          <label for="em-vereador">Vereador<select id="em-vereador"><option value="">Todos os vereadores</option>${VER.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label>
+          <label for="em-vereador">Vereador<select id="em-vereador"><option value="">Todos os vereadores</option>${VER.map((a) => `<option value="${esc(a)}">${esc(rot(a))}</option>`).join("")}</select></label>
+          ${PARTIDOS.length ? `<label for="em-partido">Partido<select id="em-partido"><option value="">Todos os partidos</option>${PARTIDOS.map((p) => `<option>${esc(p)}</option>`).join("")}</select></label>` : ""}
           <label for="em-sitf">Situação<select id="em-sitf"><option value="">Todas as situações</option>${SITS.map((s) => `<option>${esc(s)}</option>`).join("")}</select></label>
           <label for="em-areaf">Área<select id="em-areaf"><option value="">Todas as áreas</option>${AREAS.map((a) => `<option>${esc(a)}</option>`).join("")}</select></label>
         </div>
@@ -1516,6 +1520,11 @@
         <p class="intro" style="font-size:.9rem;margin-top:-4px">Clique numa situação para filtrar a página inteira. Clique de novo para tirar o filtro.</p>
         <div class="em-sit"><div class="em-rosca" id="em-rosca"></div><ul class="em-leg" id="em-leg"></ul></div>
         <p class="intro" style="font-size:.88rem">A execução das emendas cabe à Prefeitura. Uma emenda sem gasto não quer dizer, sozinha, que houve irregularidade: pode haver impedimento técnico, convênio em andamento ou atraso no envio dos dados ao Tribunal de Contas.</p></div>
+      ${PARTIDOS.length ? `<div class="card"><h3>Por partido</h3>
+        <p class="intro" style="font-size:.9rem;margin-top:-4px">Soma da parte de cada vereador do partido, em ordem do valor já pago. Partidos com mais vereadores têm mais valor aprovado; para comparar, veja o percentual pago. Clique no partido para filtrar a página.</p>
+        <div class="em-leg-mini"><span><i class="marca" style="background:var(--em-aprov)"></i>Valor aprovado</span><span><i class="marca" style="background:var(--series-2)"></i>Já pago</span></div>
+        <div class="em-barras" id="em-par"></div>
+        <p class="fonte">Partidos: ${esc(E.partidos_fonte || "")}. ${esc(E.partidos_nota || "")}</p></div>` : ""}
       <div class="grid-2"><div class="card"><h3>Por vereador</h3>
           <div class="em-leg-mini"><span><i class="marca" style="background:var(--em-aprov)"></i>Valor aprovado</span><span><i class="marca" style="background:var(--series-2)"></i>Já pago</span></div>
           <div class="em-barras" id="em-ver"></div>
@@ -1532,8 +1541,9 @@
 
     // ---- filtro: cada bloco usa todos os filtros, menos o que ele mesmo controla (para continuar mostrando as opções)
     const casa = (x, sem) => (sem === "sit" || !F.sit || x.situacao === F.sit) && (sem === "ver" || !F.ver || x.autores.includes(F.ver)) &&
+      (sem === "par" || !F.par || x.autores.some((a) => PART[a] === F.par)) &&
       (sem === "area" || !F.area || x.area === F.area) &&
-      (!F.q || (/^\d+$/.test(F.q) ? String(x.n) === F.q : semAcento(x.objeto + " " + x.autores.join(" ") + " " + x.empenhos.map((i) => i.credor).join(" ")).includes(F.q)));
+      (!F.q || (/^\d+$/.test(F.q) ? String(x.n) === F.q : semAcento(x.objeto + " " + x.autores.map(rot).join(" ") + " " + x.empenhos.map((i) => i.credor).join(" ")).includes(F.q)));
     const filtra = (sem) => L.filter((x) => casa(x, sem));
     const muda = (k, v, rolar) => { F[k] = F[k] === v ? "" : v; lim = 25; tudo(); if (rolar) $("#em-tabela").scrollIntoView({ behavior: "smooth", block: "start" }); };
 
@@ -1571,31 +1581,31 @@
     function barrasDuplas(alvo, itens, chave, ativo, rolar) {
       const max = Math.max(...itens.map((i) => i.valor), 1);
       alvo.innerHTML = itens.map((i) => `<div class="em-barra${ativo && ativo !== i.nome ? " apagada" : ""}">
-          <button type="button" class="em-nome" data-v="${esc(i.nome)}" aria-pressed="${ativo === i.nome}">${esc(i.nome)}</button>
+          <button type="button" class="em-nome" data-v="${esc(i.nome)}" aria-pressed="${ativo === i.nome}">${esc(i.rotulo || i.nome)}</button>
           <span class="em-trilho" style="--w:${(i.valor / max * 100).toFixed(2)}%"><span class="em-aprov"></span><span class="em-pago" style="width:${(Math.min(i.pago, i.valor) / max * 100).toFixed(2)}%"></span></span>
           <span class="valor num">${reais(i.valor)}<small>${reais(i.pago)} pagos (${pct(pctN(i.pago, i.valor))})</small></span></div>`).join("") || `<p class="intro">Nada neste filtro.</p>`;
-      alvo.querySelectorAll(".em-barra").forEach((row, k) => { const i = itens[k]; ligaTip(row.querySelector(".em-trilho"), `<strong>${esc(i.nome)}</strong><br>${i.qtd} emendas<br>Aprovado: ${brl.format(i.valor)}<br>Já pago: ${brl.format(i.pago)} (${pct(pctN(i.pago, i.valor))})`); });
+      alvo.querySelectorAll(".em-barra").forEach((row, k) => { const i = itens[k]; ligaTip(row.querySelector(".em-trilho"), `<strong>${esc(i.rotulo || i.nome)}</strong><br>${i.extra ? esc(i.extra) + "<br>" : ""}${i.qtd} emendas<br>Aprovado: ${brl.format(i.valor)}<br>Já pago: ${brl.format(i.pago)} (${pct(pctN(i.pago, i.valor))})`); });
       alvo.querySelectorAll(".em-nome").forEach((b) => b.addEventListener("click", () => muda(chave, b.dataset.v, rolar && F[chave] !== b.dataset.v)));
     }
 
     function tudo() {
       escondeTip();
       $("#em-busca").value !== F.q && document.activeElement !== $("#em-busca") && ($("#em-busca").value = F.q);
-      $("#em-vereador").value = F.ver; $("#em-sitf").value = F.sit; $("#em-areaf").value = F.area;
+      $("#em-vereador").value = F.ver; if ($("#em-partido")) $("#em-partido").value = F.par; $("#em-sitf").value = F.sit; $("#em-areaf").value = F.area;
       const lista = filtra();
       // filtros ativos
-      const at = [["sit", "Situação"], ["ver", "Vereador"], ["area", "Área"]].filter(([k]) => F[k]).map(([k, r]) => `<button type="button" class="chip" aria-pressed="true" data-k="${k}">${r}: ${esc(F[k])} ✕</button>`);
+      const at = [["sit", "Situação"], ["ver", "Vereador"], ["par", "Partido"], ["area", "Área"]].filter(([k]) => F[k]).map(([k, r]) => `<button type="button" class="chip" aria-pressed="true" data-k="${k}">${r}: ${esc(F[k])} ✕</button>`);
       if (F.q) at.push(`<button type="button" class="chip" aria-pressed="true" data-k="q">Busca: ${esc($("#em-busca").value)} ✕</button>`);
       $("#em-ativos").innerHTML = at.length ? `<span class="em-ativos-rot">Filtrando por</span>${at.join("")}<button type="button" class="btn-link" id="em-limpa">Limpar tudo</button>` : "";
       $("#em-ativos").querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => { F[b.dataset.k] = ""; if (b.dataset.k === "q") $("#em-busca").value = ""; lim = 25; tudo(); }));
-      const lp = $("#em-limpa"); if (lp) lp.addEventListener("click", () => { F.sit = F.ver = F.area = F.q = ""; $("#em-busca").value = ""; lim = 25; tudo(); });
+      const lp = $("#em-limpa"); if (lp) lp.addEventListener("click", () => { F.sit = F.ver = F.par = F.area = F.q = ""; $("#em-busca").value = ""; lim = 25; tudo(); });
       // aviso de emendas sem valor
       const semValor = lista.filter((x) => !x.valor);
       $("#em-aviso").innerHTML = semValor.length ? `<p class="card vazio">Atenção: ${nf0.format(semValor.length)} emendas estão sem valor porque o texto delas não pôde ser lido. Os totais não incluem essas emendas.</p>` : "";
       // números
       const v = soma(lista, "valor"), p = somaPago(lista), nada = lista.filter((x) => x.situacao === "Nenhum gasto encontrado"), sa = lista.filter((x) => x.area === "Saúde");
       $("#em-tiles").innerHTML = tilesHtml([
-        [F.sit || F.ver || F.area || F.q ? "Emendas no filtro" : "Emendas aprovadas", nf0.format(lista.length), `${reais(v)} no orçamento de ${E.ano_orcamento}.`],
+        [F.sit || F.ver || F.par || F.area || F.q ? "Emendas no filtro" : "Emendas aprovadas", nf0.format(lista.length), `${reais(v)} no orçamento de ${E.ano_orcamento}.`],
         ["Já pago", reais(p), `${pct(pctN(p, v))} do valor, com dados enviados ao Tribunal de Contas até ${remessa(E.remessa_tce)}.`],
         ["Nenhum gasto encontrado", nf0.format(nada.length), `${reais(soma(nada, "valor"))} em emendas sem nenhum empenho até agora.`],
         ["Para a Saúde", pct(pctN(soma(sa, "valor"), v)), `${nf0.format(sa.length)} emendas. A lei exige pelo menos metade do valor total.`],
@@ -1603,7 +1613,17 @@
       rosca(filtra("sit"));
       // por vereador
       const mv = new Map();
-      filtra("ver").forEach((x) => { const n = x.autores.length || 1; (x.autores.length ? x.autores : ["Sem autor"]).forEach((a) => { const o = mv.get(a) || { nome: a, valor: 0, pago: 0, qtd: 0 }; const c = cotaDe(x, a); o.valor += c; o.pago += x.valor ? pagoBruto(x) * c / x.valor : pagoBruto(x) / n; o.qtd++; mv.set(a, o); }); });
+      filtra("ver").forEach((x) => { const n = x.autores.length || 1; (x.autores.length ? x.autores : ["Sem autor"]).filter((a) => !F.par || PART[a] === F.par).forEach((a) => { const o = mv.get(a) || { nome: a, rotulo: rot(a), valor: 0, pago: 0, qtd: 0 }; const c = cotaDe(x, a); o.valor += c; o.pago += x.valor ? pagoBruto(x) * c / x.valor : pagoBruto(x) / n; o.qtd++; mv.set(a, o); }); });
+      if ($("#em-par")) {
+        const mp = new Map();
+        filtra("par").forEach((x) => { const vistos = new Set(); x.autores.forEach((a) => { const p = PART[a]; if (!p || (F.ver && a !== F.ver)) return;
+          const o = mp.get(p) || { nome: p, valor: 0, pago: 0, qtd: 0, vers: new Set() }; const c = cotaDe(x, a);
+          o.valor += c; o.pago += x.valor ? pagoBruto(x) * c / x.valor : 0; o.vers.add(a); if (!vistos.has(p)) { o.qtd++; vistos.add(p); } mp.set(p, o); }); });
+        const totVer = (p) => Object.values(PART).filter((q) => q === p).length;
+        const itP = [...mp.values()].map((o) => ({ ...o, rotulo: `${o.nome} · ${totVer(o.nome)} ${totVer(o.nome) === 1 ? "vereador" : "vereadores"}`, extra: [...o.vers].sort((a, b) => a.localeCompare(b, "pt")).join(", ") }))
+          .sort((a, b) => (b.pago - a.pago) || a.nome.localeCompare(b.nome, "pt"));
+        barrasDuplas($("#em-par"), itP, "par", F.par, false);
+      }
       barrasDuplas($("#em-ver"), [...mv.values()].sort((a, b) => (b.pago - a.pago) || a.nome.localeCompare(b.nome, "pt")), "ver", F.ver, true);
       const la = filtra("area");
       barrasDuplas($("#em-area"), AREAS.map((a) => { const g = la.filter((x) => x.area === a); return { nome: a, valor: soma(g, "valor"), pago: somaPago(g), qtd: g.length }; }).filter((x) => x.qtd), "area", F.area, false);
@@ -1617,19 +1637,19 @@
         itensAl.push(`<li><strong>Empenhos de ${anoAtual} que citam emendas fora desta lista</strong>, por exemplo de orçamentos anteriores: ${E.fora_da_lista.slice(0, 8).map((f) => `${esc(f.emenda)} (${reais(f.empenhado)})`).join(", ")}${E.fora_da_lista.length > 8 ? ` e mais ${E.fora_da_lista.length - 8}` : ""}.</li>`);
       $("#em-alertas").innerHTML = itensAl.join("") || "<li>Nenhum ponto a conferir neste filtro.</li>";
       // tabela
-      $("#em-tab-titulo").textContent = F.ver ? `Emendas de ${F.ver}` : (F.sit || F.area || F.q ? "Emendas no filtro" : "Todas as emendas");
-      const vis = F.ver ? lista : lista.slice(0, lim);
+      $("#em-tab-titulo").textContent = F.ver ? `Emendas de ${rot(F.ver)}` : F.par ? `Emendas com autores do ${F.par}` : (F.sit || F.area || F.q ? "Emendas no filtro" : "Todas as emendas");
+      const vis = F.ver || F.par ? lista : lista.slice(0, lim);
       $("#em-corpo").innerHTML = vis.map(linha).join("") || `<tr><td colspan="6">Nenhuma emenda encontrada com esses filtros.</td></tr>`;
       $("#em-corpo").querySelectorAll(".em-autor").forEach((b) => b.addEventListener("click", () => muda("ver", b.dataset.v, false)));
-      const coletivas = F.ver ? lista.filter((x) => x.autores.length > 1).length : 0;
+      const quem = F.ver || (F.par ? `vereadores do ${F.par}` : ""), coletivas = quem ? lista.filter((x) => x.autores.length > 1).length : 0;
       $("#em-resumo").textContent = `${nf0.format(lista.length)} emendas, somando ${brl2.format(soma(lista, "valor"))} aprovados e ${brl2.format(somaPago(lista))} pagos.` +
-        (coletivas ? ` ${coletivas} delas são coletivas. A tabela mostra o valor inteiro de cada emenda, e os totais desta página contam só a parte de ${F.ver}, conforme o próprio texto da emenda.` : "");
+        (coletivas ? ` ${coletivas} delas são coletivas. A tabela mostra o valor inteiro de cada emenda, e os totais desta página contam só a parte de ${quem}, conforme o próprio texto da emenda.` : "");
       $("#em-mais").hidden = vis.length >= lista.length;
     }
 
     const linha = (x) => {
       const det = x.empenhos.length ? `<details><summary>${x.empenhos.length} ${x.empenhos.length > 1 ? "empenhos ligados" : "empenho ligado"}</summary><ul class="em-emp">${x.empenhos.map((i) => `<li><span class="num">${esc(i.nr)} · ${fmtDataBR(i.data)}</span> · ${esc(i.credor)} · empenhado ${brl2.format(i.empenhado)}, pago ${brl2.format(i.pago)}<span class="doc">${esc(i.vinculo)}${i.dividido ? " · dividido com outras emendas" : ""}${i.divergente ? " · credor diferente do beneficiário: não entra na soma" : ""}</span></li>`).join("")}</ul></details>` : "";
-      return `<tr><td><strong>${x.n}/${E.ano_orcamento - 1}</strong><span class="doc">${x.autores.map((a) => `<button type="button" class="em-autor${F.ver === a ? " ativo" : ""}" data-v="${esc(a)}">${esc(a)}</button>${x.autores.length > 1 ? ` (${reais(cotaDe(x, a))})` : ""}`).join(", ")} · ${esc(x.area)}</span>${x.url ? `<a class="doc" href="${esc(x.url)}" target="_blank" rel="noopener">Texto da emenda ↗</a>` : ""}</td>
+      return `<tr><td><strong>${x.n}/${E.ano_orcamento - 1}</strong><span class="doc">${x.autores.map((a) => `<button type="button" class="em-autor${F.ver === a ? " ativo" : ""}" data-v="${esc(a)}">${esc(rot(a))}</button>${x.autores.length > 1 ? ` (${reais(cotaDe(x, a))})` : ""}`).join(", ")} · ${esc(x.area)}</span>${x.url ? `<a class="doc" href="${esc(x.url)}" target="_blank" rel="noopener">Texto da emenda ↗</a>` : ""}</td>
         <td>${esc(x.objeto)}${x.alertas.length ? `<span class="doc em-alerta">⚠ ${x.alertas.map(esc).join(" · ")}</span>` : ""}${det}</td>
         <td class="dir num"><strong>${x.valor ? brl2.format(x.valor) : "–"}</strong></td><td class="dir num">${brl2.format(x.empenhado)}</td><td class="dir num">${brl2.format(x.pago)}</td>
         <td><span class="pill ${SIT_CLASSE[x.situacao] || "alerta"}" title="${esc(SIT_EXPLICA[x.situacao] || "")}"><i class="marca" style="background:${COR[x.situacao]}"></i>${esc(x.situacao)}</span></td></tr>`;
@@ -1637,6 +1657,7 @@
 
     $("#em-busca").addEventListener("input", () => { F.q = semAcento($("#em-busca").value.trim()); lim = 25; tudo(); });
     $("#em-vereador").addEventListener("change", (e) => { F.ver = e.target.value; lim = 25; tudo(); });
+    if ($("#em-partido")) $("#em-partido").addEventListener("change", (e) => { F.par = e.target.value; lim = 25; tudo(); });
     $("#em-sitf").addEventListener("change", (e) => { F.sit = e.target.value; lim = 25; tudo(); });
     $("#em-areaf").addEventListener("change", (e) => { F.area = e.target.value; lim = 25; tudo(); });
     $("#em-mais").addEventListener("click", () => { lim += 50; tudo(); });

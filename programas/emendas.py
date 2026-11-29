@@ -500,6 +500,8 @@ def painel(a):
     lista.sort(key=lambda x: x["n"])
     res = {"ano_orcamento": a.ano, "remessa_tce": a.remessa, "atualizado_em": a.atualizado,
            "nao_impositivas": nao_imp,
+           **({"partidos": pp["partidos"], "partidos_fonte": pp["fonte"], "partidos_nota": pp.get("nota", "")}
+              if (pp := (json.loads((out / "partidos.json").read_text()) if (out / "partidos.json").exists() else None)) else {}),
            "situacoes": [v[0] for v in sorted(SITUACAO.values(), key=lambda v: v[1])],
            "fora_da_lista": [{"emenda": k, "empenhado": v} for k, v in sorted(orfas.items(), key=lambda i: -i[1])],
            "lista": lista}
