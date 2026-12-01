@@ -137,7 +137,7 @@ def importar_dropbox(url):
     req = urllib.request.Request(url, headers={"User-Agent": UA["User-Agent"]})
     with urllib.request.urlopen(req, timeout=120) as r:
         bruto = r.read()
-    novas = []
+    novas, retratos = [], []
     if bruto[:2] == b"PK":
         z = zipfile.ZipFile(io.BytesIO(bruto))
         hist = sorted(n for n in z.namelist() if re.search(r"historico_[^/]*\.csv$", n))
@@ -147,11 +147,13 @@ def importar_dropbox(url):
         if hist:
             novas += ler_csv_texto(z.read(hist[-1]).decode("utf-8-sig")); print("Dropbox:", hist[-1])
         for n in retr:  # um arquivo por carga, gravado pela coleta diária desde 29/11/2026
-            novas += ler_csv_texto(z.read(n).decode("utf-8-sig"))
+            retratos += ler_csv_texto(z.read(n).decode("utf-8-sig"))
         if retr: print("Dropbox:", len(retr), "retratos")
     else:
         novas = ler_csv_texto(bruto.decode("utf-8-sig"))
-    juntar(novas)
+    if novas: juntar(novas)
+    # retratos só acrescentam cargas que ainda não estão no histórico (o histórico tem as correções de classificação)
+    if retratos: juntar(retratos, so_novas=True)
 
 
 def importar_arquivos(caminhos):
@@ -164,12 +166,15 @@ def importar_arquivos(caminhos):
     juntar(novas)
 
 
-def juntar(novas):
-    """Cargas já existentes são substituídas pela versão nova; nenhuma carga é apagada."""
+def juntar(novas, so_novas=False):
+    """Cargas já existentes são substituídas pela versão nova (ou mantidas, com so_novas); nenhuma carga é apagada."""
     antigas = []
     if os.path.exists(HIST):
         with open(HIST, encoding="utf-8") as f:
             antigas = list(csv.DictReader(f))
+    if so_novas:
+        ja = {r["carga"] for r in antigas}
+        novas = [r for r in novas if r["carga"] not in ja]
     cargas_novas = {r["carga"] for r in novas}
     junto = [r for r in antigas if r["carga"] not in cargas_novas] + novas
     junto.sort(key=lambda r: (r["carga"], r["grupo"] != "TOTAL", r["grupo"], r["tipo"]))
