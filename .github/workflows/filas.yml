@@ -25,9 +25,11 @@ jobs:
         env:
           # link público (somente leitura) da pasta "historico"; pode ser trocado pela variável FILAS_DROPBOX_URL
           FILAS_DROPBOX_URL: "${{ vars.FILAS_DROPBOX_URL || 'https://www.dropbox.com/scl/fo/mkivvz4lkxoemwf3l6suh/AHR-5qL_Y_HsGq_A6Oh_NLY?rlkey=o9f08i8401pq6edpsql6d5kj9&dl=1' }}"
+          # link público (somente leitura) da pasta "retratos" (um arquivo por coleta, desde 29/11/2026)
+          FILAS_RETRATOS_URL: "${{ vars.FILAS_RETRATOS_URL || 'https://www.dropbox.com/scl/fo/r3tkj3xq083y6f9tawtgl/AA4uunmsYUaCgj13YVJGqlM?rlkey=u9yrul42nqp80d7wc61pu0f6b&dl=1' }}"
         run: |
           if [ -z "$FILAS_DROPBOX_URL" ]; then echo "::error::Configure a variável FILAS_DROPBOX_URL"; exit 1; fi
-          python programas/filas.py dropbox "$FILAS_DROPBOX_URL"
+          python programas/filas.py dropbox "$FILAS_DROPBOX_URL" "$FILAS_RETRATOS_URL"
       - name: Gerar filas.json para o site
         run: python programas/filas.py json
       - name: Salvar

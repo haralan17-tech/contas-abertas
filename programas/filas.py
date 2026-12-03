@@ -5,7 +5,8 @@ e acrescenta uma "carga" ao histórico. Mesma regra de agrupamento da coleta do 
 (Dropbox: /Observatório Social/GT Saúde/Filas na Saúde), para as séries serem comparáveis.
 
 Uso:
-  python programas/filas.py dropbox URL  # junta ao histórico o historico_*.csv da pasta do OSB no Dropbox
+  python programas/filas.py dropbox URL [URL2]  # junta ao histórico o historico_*.csv e os retrato_*.csv das pastas do OSB no Dropbox
+  python programas/filas.py arquivo A.csv [B.csv]  # junta retratos/históricos baixados à mão
                                          # (URL = link público da pasta "historico" ou do arquivo)
   python programas/filas.py coletar      # coleta direto do painel (só funciona a partir de rede no Brasil;
                                          # os servidores do GitHub não conseguem acessar o painel)
@@ -136,20 +137,44 @@ def importar_dropbox(url):
     req = urllib.request.Request(url, headers={"User-Agent": UA["User-Agent"]})
     with urllib.request.urlopen(req, timeout=120) as r:
         bruto = r.read()
+    novas, retratos = [], []
     if bruto[:2] == b"PK":
         z = zipfile.ZipFile(io.BytesIO(bruto))
-        nomes = sorted(n for n in z.namelist() if re.search(r"historico_.*\.csv$", n))
-        if not nomes:
-            raise SystemExit("a pasta do Dropbox não tem historico_*.csv")
-        txt = z.read(nomes[-1]).decode("utf-8-sig")
-        print("Dropbox:", nomes[-1])
+        hist = sorted(n for n in z.namelist() if re.search(r"historico_[^/]*\.csv$", n))
+        retr = sorted(n for n in z.namelist() if re.search(r"retrato_[^/]*\.csv$", n))
+        if not hist and not retr:
+            raise SystemExit("a pasta do Dropbox não tem historico_*.csv nem retrato_*.csv")
+        if hist:
+            novas += ler_csv_texto(z.read(hist[-1]).decode("utf-8-sig")); print("Dropbox:", hist[-1])
+        for n in retr:  # um arquivo por carga, gravado pela coleta diária desde 29/11/2026
+            retratos += ler_csv_texto(z.read(n).decode("utf-8-sig"))
+        if retr: print("Dropbox:", len(retr), "retratos")
     else:
-        txt = bruto.decode("utf-8-sig")
-    novas = ler_csv_texto(txt)
+        novas = ler_csv_texto(bruto.decode("utf-8-sig"))
+    if novas: juntar(novas)
+    # retratos só acrescentam cargas que ainda não estão no histórico (o histórico tem as correções de classificação)
+    if retratos: juntar(retratos, so_novas=True)
+
+
+def importar_arquivos(caminhos):
+    """Junta ao histórico retratos/históricos baixados à mão (mesmo formato CSV)."""
+    novas = []
+    for c in caminhos:
+        with open(c, encoding="utf-8-sig") as f:
+            novas += ler_csv_texto(f.read())
+        print("arquivo:", os.path.basename(c))
+    juntar(novas)
+
+
+def juntar(novas, so_novas=False):
+    """Cargas já existentes são substituídas pela versão nova (ou mantidas, com so_novas); nenhuma carga é apagada."""
     antigas = []
     if os.path.exists(HIST):
         with open(HIST, encoding="utf-8") as f:
             antigas = list(csv.DictReader(f))
+    if so_novas:
+        ja = {r["carga"] for r in antigas}
+        novas = [r for r in novas if r["carga"] not in ja]
     cargas_novas = {r["carga"] for r in novas}
     junto = [r for r in antigas if r["carga"] not in cargas_novas] + novas
     junto.sort(key=lambda r: (r["carga"], r["grupo"] != "TOTAL", r["grupo"], r["tipo"]))
@@ -189,7 +214,10 @@ def gerar_json():
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "dropbox" and len(sys.argv) > 2:
-        importar_dropbox(sys.argv[2])
+        for u in sys.argv[2:]:
+            if u: importar_dropbox(u)
+    elif cmd == "arquivo" and len(sys.argv) > 2:
+        importar_arquivos(sys.argv[2:])
     elif cmd == "coletar":
         coletar()
     elif cmd == "json":
