@@ -20,14 +20,23 @@ def url_download(url):
     return url
 
 
-def baixar(url):
-    req = urllib.request.Request(url_download(url), headers={"User-Agent": "Mozilla/5.0 (OSB Foz Contas Abertas)"})
+def _get(u):
+    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (OSB Foz Contas Abertas)"})
     with urllib.request.urlopen(req, timeout=60) as r:
-        bruto = r.read()
-        tipo = r.headers.get("Content-Type", "")
-    if bruto[:2] != b"PK":
-        raise SystemExit(f"o link não devolveu uma planilha .xlsx (Content-Type: {tipo}; {len(bruto)} bytes). "
-                         "Confira se o compartilhamento está como 'Qualquer pessoa com o link'.")
+        return r.read(), r.headers.get("Content-Type", ""), r.geturl()
+
+
+def baixar(url):
+    import re
+    tentativas = [url_download(url), url + ("&" if "?" in url else "?") + "download=1"]
+    for u in tentativas:
+        bruto, tipo, final = _get(u)
+        if bruto[:2] == b"PK":
+            break
+        t = re.search(rb"<title>(.*?)</title>", bruto, re.S | re.I)
+        print(f"tentativa sem planilha: {tipo}; {len(bruto)} bytes; destino {final.split('?')[0]}; título: {t.group(1)[:120].decode(errors='ignore').strip() if t else '-'}")
+    else:
+        raise SystemExit("o link não devolveu uma planilha .xlsx. Confira se o compartilhamento está como 'Qualquer pessoa com o link'.")
     import openpyxl
     ws = openpyxl.load_workbook(io.BytesIO(bruto), data_only=True).active
     cab = " ".join(str(c or "").lower() for c in next(ws.iter_rows(values_only=True)))
