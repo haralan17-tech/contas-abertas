@@ -4,8 +4,6 @@
 name: Ofícios do OSB
 on:
   workflow_dispatch:
-  push:
-    branches: [oficios-auto]   # só para o teste; sai antes do merge
   schedule:
     - cron: "17 10 * * *"   # 7h17 em Brasília
 permissions:
