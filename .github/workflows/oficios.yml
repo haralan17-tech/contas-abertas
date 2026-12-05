@@ -21,7 +21,7 @@ jobs:
       - run: pip install openpyxl
       - name: Baixar a planilha
         env:
-          OFICIOS_URL: "${{ vars.OFICIOS_URL || 'https://osbrasil-my.sharepoint.com/:x:/g/personal/fozdoiguacu_osbrasil_org_br/IQDS9KuuKJGdQ5YgDxgwIHTQAXYYbUllfsRGpSvlhloVvvA' }}"
+          OFICIOS_URL: "${{ vars.OFICIOS_URL || 'https://osbrasil-my.sharepoint.com/:x:/g/personal/fozdoiguacu_osbrasil_org_br/IQDS9KuuKJGdQ5YgDxgwIHTQAXYYbUllfsRGpSvlhloVvvA?rtime=evwIPC5S30g' }}"
         run: python programas/oficios.py baixar "$OFICIOS_URL"
       - name: Atualizar dados.json
         run: python programas/oficios.py dados

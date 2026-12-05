@@ -14,29 +14,41 @@ DADOS = os.path.join(os.path.dirname(AQUI), "dados.json")
 
 def url_download(url):
     """Link de compartilhamento do OneDrive/SharePoint → download direto do arquivo."""
-    if "sharepoint.com" in url or "1drv.ms" in url or "onedrive" in url:
-        base = url.split("?")[0]
-        return base + "?download=1"
-    return url
-
-
-def _get(u):
-    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (OSB Foz Contas Abertas)"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read(), r.headers.get("Content-Type", ""), r.geturl()
+    return url.split("?")[0] + "?download=1" if ("sharepoint.com" in url or "1drv.ms" in url) else url
 
 
 def baixar(url):
-    import re
-    tentativas = [url_download(url), url + ("&" if "?" in url else "?") + "download=1"]
-    for u in tentativas:
-        bruto, tipo, final = _get(u)
+    """Como o navegador: abre o link de compartilhamento (recebe o cookie de visitante) e depois baixa."""
+    import re, http.cookiejar, urllib.parse
+    jar = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    op.addheaders = [("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"),
+                     ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"),
+                     ("Accept-Language", "pt-BR,pt;q=0.9")]
+    def get(u):
+        with op.open(u, timeout=60) as r:
+            return r.read(), r.headers.get("Content-Type", ""), r.geturl()
+    pag, tipo, final = get(url)
+    print(f"link aberto: {final.split('?')[0]} ({tipo}, {len(pag)} bytes); cookies: {sorted(c.name for c in jar)}")
+    cand = [url_download(url), url + ("&" if "?" in url else "?") + "download=1"]
+    if "/_layouts/15/" in final:  # link anônimo: Doc.aspx?sourcedoc={guid}&... → download.aspx?UniqueId={guid}
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(final).query)
+        site = final.split("/_layouts/15/")[0]
+        g = (q.get("sourcedoc") or q.get("UniqueId") or [""])[0].strip("{}")
+        if g:
+            cand.insert(0, f"{site}/_layouts/15/download.aspx?UniqueId={g}")
+    m = re.search(rb'"FileGetUrl"\s*:\s*"([^"]+)"', pag) or re.search(rb'"downloadUrl"\s*:\s*"([^"]+)"', pag) or re.search(rb'"\.downloadUrl"\s*:\s*"([^"]+)"', pag)
+    if m:
+        cand.insert(0, m.group(1).decode().replace("\\u0026", "&").replace("\\/", "/"))
+    for u in cand:
+        bruto, tipo, fim = get(u)
         if bruto[:2] == b"PK":
+            print("baixado de:", u.split("?")[0])
             break
         t = re.search(rb"<title>(.*?)</title>", bruto, re.S | re.I)
-        print(f"tentativa sem planilha: {tipo}; {len(bruto)} bytes; destino {final.split('?')[0]}; título: {t.group(1)[:120].decode(errors='ignore').strip() if t else '-'}")
+        print(f"tentativa sem planilha: {u.split('?')[0]} → {fim.split('?')[0]}; {tipo}; título: {t.group(1)[:80].decode(errors='ignore').strip() if t else '-'}")
     else:
-        raise SystemExit("o link não devolveu uma planilha .xlsx. Confira se o compartilhamento está como 'Qualquer pessoa com o link'.")
+        raise SystemExit("o link não devolveu uma planilha .xlsx.")
     import openpyxl
     ws = openpyxl.load_workbook(io.BytesIO(bruto), data_only=True).active
     cab = " ".join(str(c or "").lower() for c in next(ws.iter_rows(values_only=True)))
