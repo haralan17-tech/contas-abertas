@@ -1,0 +1,33 @@
+# .github/workflows/oficios.yml — Ofícios enviados pelo OSB
+# Uma vez por dia, baixa a planilha "Controle de Protocolos" pelo link de compartilhamento
+# do OSB (OneDrive/SharePoint, "Qualquer pessoa com o link") e atualiza a página #oficios.
+name: Ofícios do OSB
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 10 * * *"   # 7h17 em Brasília
+permissions:
+  contents: write
+concurrency: { group: dados-site, cancel-in-progress: false }
+jobs:
+  oficios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install openpyxl
+      - name: Baixar a planilha
+        env:
+          OFICIOS_URL: "${{ vars.OFICIOS_URL || 'https://osbrasil-my.sharepoint.com/:x:/g/personal/fozdoiguacu_osbrasil_org_br/IQDS9KuuKJGdQ5YgDxgwIHTQAXYYbUllfsRGpSvlhloVvvA?rtime=evwIPC5S30g' }}"
+        run: python programas/oficios.py baixar "$OFICIOS_URL"
+      - name: Atualizar dados.json
+        run: python programas/oficios.py dados
+      - name: Salvar
+        run: |
+          git config user.name "OSB Foz (automático)"
+          git config user.email "actions@users.noreply.github.com"
+          git add programas/fontes_osb/oficios.xlsx dados.json
+          if git diff --cached --quiet; then echo "Sem mudança nos ofícios."; exit 0; fi
+          git commit -m "Ofícios do OSB: atualização automática"
+          git push || (sleep 20 && git pull --rebase && git push)
