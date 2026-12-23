@@ -2179,6 +2179,58 @@ td a { font-size: .82rem; font-weight: 700; }
     });
   }
 
+  // ============================================================ dispersão genérica
+  // pontos: [{x, y, r (opcional, valor para a área), rotulo, destaque, tip}]
+  function dispersao(alvo, pontos, opts) {
+    opts = opts || {};
+    const W = Math.max(320, Math.round(alvo.clientWidth) || 900), H = W < 500 ? Math.round((opts.altura || 460) * 0.85) : (opts.altura || 460);
+    const m = { t: 20, r: 30, b: 52, l: 64 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const xs = pontos.map((p) => p.x), ys = pontos.map((p) => p.y);
+    const eixo = (min, max, zero) => {
+      if (zero) min = 0;
+      const span = (max - min) || 1, b = Math.pow(10, Math.floor(Math.log10(span / 5)));
+      const passo = [1, 2, 2.5, 5, 10].map((k) => k * b).find((p) => span / p <= 6) || b * 10;
+      return { min: Math.floor(min / passo) * passo, max: Math.ceil(max / passo) * passo, passo };
+    };
+    const ex = eixo(opts.xMin != null ? opts.xMin : Math.min(...xs), opts.xMax != null ? opts.xMax : Math.max(...xs) * 1.04, opts.xZero);
+    const ey = eixo(opts.yMin != null ? opts.yMin : Math.min(...ys), opts.yMax != null ? opts.yMax : Math.max(...ys) * 1.04, opts.yZero);
+    const X = (v) => m.l + ((v - ex.min) / (ex.max - ex.min)) * iw;
+    const Y = (v) => m.t + ih - ((v - ey.min) / (ey.max - ey.min)) * ih;
+    const rMax = opts.rMax || 22, vMax = Math.max(...pontos.map((p) => p.r || 0), 1);
+    const raio = (p) => (p.r ? Math.max(4, Math.sqrt(p.r / vMax) * rMax) : 7);
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.rotulo || "Gráfico de dispersão")}">`;
+    for (let v = ex.min; v <= ex.max + ex.passo / 1e3; v += ex.passo) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--line)"/><text x="${X(v)}" y="${m.t + ih + 18}" text-anchor="middle">${(opts.fmtX || String)(v)}</text>`;
+    for (let v = ey.min; v <= ey.max + ey.passo / 1e3; v += ey.passo) s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${(opts.fmtY || String)(v)}</text>`;
+    s += `<text x="${m.l + iw / 2}" y="${H - 8}" text-anchor="middle" style="font-weight:700;fill:var(--ink-2)">${esc(opts.tituloX || "")}</text>`;
+    s += `<text transform="translate(16 ${m.t + ih / 2}) rotate(-90)" text-anchor="middle" style="font-weight:700;fill:var(--ink-2)">${esc(opts.tituloY || "")}</text>`;
+    (opts.linhas || []).forEach((l) => {
+      if (l.x != null) s += `<line x1="${X(l.x)}" x2="${X(l.x)}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--s3)" stroke-width="2" stroke-dasharray="6 5"/><text x="${X(l.x) + 6}" y="${m.t + 14}" style="fill:var(--s3);font-weight:700">${esc(l.rotulo)}</text>`;
+      if (l.diag) { const a = Math.max(ex.min, ey.min), b = Math.min(ex.max, ey.max); s += `<line x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray="4 5"/><text x="${X(b) - 6}" y="${Y(b) - 8}" text-anchor="end" style="fill:var(--ink-3)">${esc(l.rotulo)}</text>`; }
+    });
+    const ord = pontos.map((p, i) => ({ ...p, i })).sort((a, b) => (raio(b) - raio(a)));
+    ord.forEach((p) => {
+      const cor = p.destaque ? "var(--series-2)" : "var(--series-1)";
+      s += `<circle class="pt" data-i="${p.i}" cx="${X(p.x)}" cy="${Y(p.y)}" r="${raio(p)}" fill="${cor}" fill-opacity="${p.destaque ? .85 : .35}" stroke="${cor}" stroke-width="2"/>`;
+    });
+    // rótulos sem sobreposição: Foz primeiro, depois os maiores
+    const caixas = pontos.map((p) => { const rr = raio(p), cx = X(p.x), cy = Y(p.y); return { x0: cx - rr, x1: cx + rr, y0: cy - rr, y1: cy + rr }; }), cw = 6.6;
+    const livre = (b) => b.x0 >= 0 && b.x1 <= W && b.y0 >= 0 && b.y1 <= H - 30 && !caixas.some((c) => !(b.x1 < c.x0 || b.x0 > c.x1 || b.y1 < c.y0 || b.y0 > c.y1));
+    const prio = pontos.map((p, i) => ({ ...p, i })).sort((a, b) => (b.destaque ? 1 : 0) - (a.destaque ? 1 : 0) || raio(b) - raio(a));
+    prio.forEach((p) => {
+      const cx = X(p.x), cy = Y(p.y), rr = raio(p), w = p.rotulo.length * cw * (p.destaque ? 1.12 : 1), h = 14;
+      const tent = [[cx + rr + 4, cy + 4, "start"], [cx - rr - 4, cy + 4, "end"], [cx, cy - rr - 5, "middle"], [cx, cy + rr + 14, "middle"]];
+      for (const [tx, ty, an] of tent) {
+        const x0 = an === "start" ? tx : an === "end" ? tx - w : tx - w / 2;
+        const b = { x0, x1: x0 + w, y0: ty - 11, y1: ty - 11 + h };
+        if (livre(b)) { caixas.push(b); s += `<text x="${tx}" y="${ty}" text-anchor="${an}" style="${p.destaque ? "font-weight:800;fill:var(--series-2);font-size:13.5px" : "fill:var(--ink-2)"}">${esc(p.rotulo)}</text>`; break; }
+      }
+    });
+    s += `</svg>`;
+    alvo.innerHTML = s;
+    alvo.querySelectorAll("circle.pt").forEach((c) => { const p = pontos[Number(c.dataset.i)]; ligaTip(c, p.tip || `<strong>${esc(p.rotulo)}</strong>`); });
+  }
+
   function paginaOficios(el) {
     const O = (DADOS.osb && DADOS.osb.oficios) || [];
     el.innerHTML = topoEsp("Ofícios enviados pelo OSB", "O Observatório envia ofícios à Prefeitura, às secretarias, à Câmara e a outros órgãos pedindo informações e documentos. Este painel mostra cada pedido, quando foi protocolado e há quanto tempo espera resposta.", "lupa-anotando");
@@ -2696,7 +2748,7 @@ td a { font-size: .82rem; font-weight: 700; }
   // ============================================================ Investimentos
   function paginaInvestimentos(el) {
     const I = DADOS.investimentos;
-    el.innerHTML = topoEsp("Investimentos", "Investimento é o dinheiro que fica para a cidade: obras, asfalto, escolas e postos de saúde construídos ou reformados, veículos, máquinas e equipamentos comprados. Aqui você vê quanto foi investido em 2025 e em 2026, em quê, por quem, com que dinheiro e quem recebeu.", "lupa-anotando");
+    el.innerHTML = topoEsp("Investimentos", `Investimento é o dinheiro que fica para a cidade: obras, asfalto, escolas e postos de saúde construídos ou reformados, veículos, máquinas e equipamentos comprados. Aqui você vê quanto foi investido ano a ano, desde ${(DADOS.investimentos && DADOS.investimentos.anos || [])[0] || "2024"}, em quê, por quem, com que dinheiro e quem recebeu.`, "lupa-anotando");
     if (!I) { el.innerHTML += semDados("Os dados de investimentos ainda não foram carregados."); return; }
     const anos = I.anos, ultimo = anos[anos.length - 1], mesCorte = Number(I.corte.slice(5, 7)), nomeMes = MESES_LONGO[mesCorte - 1];
     let ano = anos.includes(String(anoAtual)) ? String(anoAtual) : ultimo;
@@ -2713,7 +2765,7 @@ td a { font-size: .82rem; font-weight: 700; }
       const totPago = D && D.despesas ? D.despesas.pago : null;
       const invRREO = D && D.despesas && (D.despesas.por_natureza || []).find((n) => /Invest/.test(n.nome));
       const de100 = invRREO && totPago ? invRREO.valor / totPago * 100 : null;
-      const outro = anos.find((a) => a !== ano), Po = outro ? I.por_ano[outro] : null;
+      const outro = anos.includes(String(Number(ano) - 1)) ? String(Number(ano) - 1) : null, Po = outro ? I.por_ano[outro] : null;
       const comp = Po ? (ano > outro ? [P.pago_periodo, Po.pago_periodo] : null) : null;
       let h = tilesHtml([
         [`Pago em investimentos ${parcial ? `(jan–${nomeMes.slice(0, 3)})` : `em ${ano}`}`, reais(P.pago), `${reais(P.pago_restos)} disso pagaram compromissos de anos anteriores.`],

@@ -377,6 +377,23 @@ def ler_diarias(pasta, ano, corte_mes, cargos):
     return {"viagens": viagens, "canceladas": canceladas}
 
 
+def tce_meses_completos(pasta, ano):
+    """Último mês do ano com a remessa do TCE-PR completa (pagamentos >= metade da mediana mensal). 0 se não houver dados."""
+    r = glob.glob(os.path.join(pasta, "**", f"{ano}_*_EmpenhoPagamento.xml"), recursive=True)
+    if not r:
+        return 0
+    cont = collections.Counter()
+    pad = re.compile(rb'dtOperacao="' + str(ano).encode() + rb'-(\d\d)')
+    with open(r[0], "rb") as f:
+        for bloco in iter(lambda: f.read(1 << 24), b""):
+            cont.update(int(m) for m in pad.findall(bloco))
+    if not cont:
+        return 0
+    vals = sorted(cont.values())
+    med = vals[len(vals) // 2]
+    return max((m for m in range(1, 13) if cont.get(m, 0) >= 0.5 * med), default=0)
+
+
 def ler_tce(pasta, ano, corte_mes):
     f_emp = achar(pasta, ano, "Empenho")
     f_pag = achar(pasta, ano, "EmpenhoPagamento")
@@ -513,6 +530,12 @@ def main():
         if not rreo:
             continue
         bim = max(rreo)
+        mt = tce_meses_completos(args.tce, ano)
+        if mt and 2 * bim > mt:  # o TCE-PR ainda não cobre o bimestre inteiro: usa o último bimestre coberto
+            cobertos = [b for b in rreo if 2 * b <= mt]
+            if cobertos:
+                avisos.append(f"{ano}: RREO {bim}º bimestre disponível, mas o TCE-PR só está completo até o mês {mt}; usando o {max(cobertos)}º bimestre")
+                bim = max(cobertos)
         r = ler_rreo(rreo[bim], bim)
         meses = r["meses"]
         if abs(r["receitas"]["conferencia"]) > 1000:
