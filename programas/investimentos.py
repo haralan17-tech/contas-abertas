@@ -67,15 +67,20 @@ for ano in LER:
 print("empenhos de investimento lidos:", len(E))
 
 pag, liq = collections.defaultdict(float), collections.defaultdict(float)  # (id, AAAA-MM)
-for ano in ANOS:
+vistos = set()  # restos a pagar: a operação pode estar no arquivo do ano do empenho ou do pagamento; lê todos e conta cada uma uma vez, pela data
+def nova(tag, p):
+    k = (tag, tuple(sorted(p.items())))
+    if k in vistos: return False
+    vistos.add(k); return True
+for ano in LER:
     for p in it(achar(ano, "EmpenhoPagamento"), "EmpenhoPagamento"):
-        if p["idEmpenho"] in E: pag[(p["idEmpenho"], p["dtOperacao"][:7])] += f(p["vlOperacao"])
+        if p["idEmpenho"] in E and nova("P", p): pag[(p["idEmpenho"], p["dtOperacao"][:7])] += f(p["vlOperacao"])
     for p in it(achar(ano, "EmpenhoPagamentoEstorno"), "EmpenhoPagamentoEstorno"):
-        if p["idEmpenho"] in E: pag[(p["idEmpenho"], p["dtEstorno"][:7])] -= f(p["vlEstorno"])
+        if p["idEmpenho"] in E and nova("PE", p): pag[(p["idEmpenho"], p["dtEstorno"][:7])] -= f(p["vlEstorno"])
     for p in it(achar(ano, "EmpenhoLiquidacao"), "EmpenhoLiquidacao"):
-        if p["idEmpenho"] in E: liq[(p["idEmpenho"], p["dtLiquidacao"][:7])] += f(p.get("vlLiquidacaoBruto"))
+        if p["idEmpenho"] in E and nova("L", p): liq[(p["idEmpenho"], p["dtLiquidacao"][:7])] += f(p.get("vlLiquidacaoBruto"))
     for p in it(achar(ano, "EmpenhoLiquidacaoEstorno"), "EmpenhoLiquidacaoEstorno"):
-        if p["idEmpenho"] in E: liq[(p["idEmpenho"], p["dtEstorno"][:7])] -= f(p["vlEstorno"])
+        if p["idEmpenho"] in E and nova("LE", p): liq[(p["idEmpenho"], p["dtEstorno"][:7])] -= f(p["vlEstorno"])
 
 ok = lambda m: m[:4] in ANOS and m <= CORTE
 saida = {"corte": CORTE, "anos": ANOS, "criterio": "Despesas de capital do grupo Investimentos (natureza 4.4), sem operações entre órgãos do próprio município. Empenhado: empenhos do ano. Liquidado e pago: operações feitas no ano, incluindo restos a pagar de anos anteriores.", "por_ano": {}}
